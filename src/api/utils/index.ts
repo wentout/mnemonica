@@ -175,6 +175,14 @@ const checkTypeName = (name: string) => {
 		throw new WRONG_TYPE_DEFINITION('TypeName should start with Uppercase Letter');
 	}
 
+	// dunder names ('__proto__', '__defineGetter__', ...) collide with
+	// Object.prototype builtins: the builtin always shadows the subtype on
+	// property access, so such a type could never be constructed by name —
+	// defineable but unusable. Reject them at declaration instead.
+	if (name.startsWith('__')) {
+		throw new WRONG_TYPE_DEFINITION('TypeName must not start with "__"');
+	}
+
 	if (forbiddenNames.includes(name)) {
 		throw new WRONG_TYPE_DEFINITION('TypeName of reserved keyword');
 	}

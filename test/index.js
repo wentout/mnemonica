@@ -1117,6 +1117,7 @@ describe('Main Test', () => {
 		require('./modificator.prototype.swap')();
 		require('./utils')();
 		require('./hott-laws')();
+		require('./reserved-names')();
 
 		if (asyncConstructionTest) {
 			describe('Async Constructors Test', () => {

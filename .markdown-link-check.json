@@ -1,5 +1,6 @@
 {
   "ignorePatterns": [
+    { "pattern": "^mailto:" },
     { "pattern": "^https://www.npmjs.com/" },
     { "pattern": "^https://coveralls.io/" },
     { "pattern": "^https://nodei.co/" },
