@@ -185,6 +185,13 @@ npm run debug          # mocha suite under --inspect-brk: attach chrome://inspec
                        # return-via-variable rule below exists for exactly this
 ```
 
+Test directory map: `test/` runs the full suite on built JS; `test-jest/`
+mirrors a growing subset of it on TS source; `test-ts/` checks the public
+typing surface; `test-consumers/` compiles real consumer projects;
+`test-patterns/`, `test_async/`, `test_yields/` are focused runtime probes.
+The Jest 100% coverage gate is enforced only via `test:jest:cov` — bare
+`npm run test:jest` does not collect coverage.
+
 **Must run `npm run test:cov`, then `npm run test:ts`, before completing
 any task.** CI runs both, in that order.
 

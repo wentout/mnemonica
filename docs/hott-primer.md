@@ -4,7 +4,7 @@ You don't need to know Homotopy Type Theory to use mnemonica. You do need it to 
 
 **Scope boundary first.** Mnemonica is **inspired by** HoTT, not a formal implementation of it. The structural correspondences are productive analogies that illuminate why the Trie model is the right structure for typed data pipelines. They are not claims of a mathematical embedding. Specifically:
 - **Higher paths** (paths between paths) have no direct analogue in mnemonica
-- **Univalence** is an intuition about nominal typing, not a formal axiom
+- **Univalence** is not claimed at either level: at value level nominal typing *rejects* shape-equivalence as identity, and the univalence-flavored spine result is order antisymmetry, not the HoTT axiom (see the Univalence paragraph below)
 - **Higher Inductive Types** are a useful framing, not a literal implementation
 
 Where the correspondence *is* exact — the monad laws, path uniqueness, and the Trie structure — that precision is worth highlighting.
@@ -25,7 +25,12 @@ The `bind` operation is `new instance.SubType(args)`: it takes a value in contex
 
 ## The five HoTT concepts
 
-**Univalence Axiom.** In HoTT, equivalence and identity coincide — there is no gap between "same structure" and "same thing." Mnemonica's nominal typing makes this intuition natural: two instances with identical property shapes but different constructors are *different types*. The constructor name (frozen at `define()` time) is the identity, not the shape. This is an **analogy** — mnemonica does not implement the univalence axiom formally, but the intuition that "identity is determined by constructor, not structure" is HoTT-inspired.
+**Univalence Axiom.** In HoTT, equivalence and identity coincide — `(A ≃ B) ≃ (A = B)`, no gap between "same structure" and "same thing." Mnemonica relates to this axiom at **two different levels, in opposite directions**, and keeping them apart is the whole point of this paragraph:
+
+- **Value level (shape/capability equivalence): rejected by design.** Nominal typing says two instances with identical property shapes but different constructors are *different types* — the constructor name (frozen at `define()` time) is the identity, not the shape. That is a deliberate *rejection* of structural univalence at value level, pinned as a CI witness in the repo's `test/hott-laws.js` ("identity is nominal"; test suite, not shipped with the package). Equivalent shapes are NOT identical here.
+- **Path level (continuation equivalence): a scoped corollary, not the axiom.** In the sibling hott repo, `SpineAlgebra.lean` proves `continues_mutual_iff_eq`: mutual continuation of two spines coincides with their equality. That is **order antisymmetry** of the prefix order on name-spines — a set-truncated structure where equivalence collapsing to identity is ordinary order theory, not univalence (no type-level equivalence is involved). "Univalence-flavored" is honest only in this scoped sense.
+
+Neither level implements the HoTT axiom; the status stays **analogy**. Wording separated 2026-12-07 (Qwen; kimi's audit flag on one label wearing two relations).
 
 **Path Types.** In HoTT, equality is a type. `Id(a, b)` is the type of *paths* witnessing that `a` and `b` are equal. There can be multiple distinct paths between the same two points; the path itself carries information. In mnemonica, the chain from an instance back through successive `Object.getPrototypeOf` links to the root type IS its identity-path. The `__args__` along the way parameterize that path. This correspondence is **structurally exact**.
 
@@ -41,7 +46,8 @@ The `bind` operation is `new instance.SubType(args)`: it takes a value in contex
 |---|---|---|---|
 | Monad (bind/unit/associativity) | **Exact** | `new instance.SubType()` threads context; prototype chain is associative | [`src/api/types/InstanceCreator.ts`](../src/api/types/InstanceCreator.ts) |
 | Path Types | **Exact** | The proto chain to root IS the identity-path | [`src/api/types/createInstanceModificator.ts`](../src/api/types/createInstanceModificator.ts) |
-| Univalence | **Analogy** | Nominal typing: constructor name = identity, not shape | [`src/api/types/index.ts`](../src/api/types/index.ts) (`Symbol.hasInstance`) |
+| Univalence, value level | **Rejected by design** | Nominal typing: same shape, different constructor ⇒ different type (CI witness) | repo test suite: `test/hott-laws.js` |
+| Univalence, path level | **Scoped corollary (analogy)** | Mutual continuation ↔ equality on spines = order antisymmetry, not the HoTT axiom | `SpineAlgebra.lean` in the sibling hott repo |
 | HITs | **Analogy** | Types as point constructors + parent-edge path constructors | The Trie itself |
 | Synthetic Topology | **Metaphor** | Trie as connected, always-on topological space | `defaultTypes.subtypes` Map |
 | Fibrations | **Analogy** | Construction contexts as fibers; hooks as lifting protocol | `preCreation` / `postCreation` / `creationError` |

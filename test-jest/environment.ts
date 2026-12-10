@@ -1033,6 +1033,11 @@ export const environmentTests = (opts: EnvironmentTestOptions) => {
 				['wrong type definition : TypeName of reserved keyword', () => {
 					(types as unknown as Record<string, () => void>)[MNEMONICA] = function () { };
 				}, errors.WRONG_TYPE_DEFINITION],
+				['wrong type definition : TypeName must not start with "__"', () => {
+					// dunder names are unconstructable: the Object.prototype
+					// builtin always shadows the subtype on property access
+					define('__proto__', function () { });
+				}, errors.WRONG_TYPE_DEFINITION],
 				['wrong type definition : definition is not provided', () => {
 					(define as unknown as () => void)();
 				}, errors.WRONG_TYPE_DEFINITION],
