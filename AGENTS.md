@@ -264,6 +264,11 @@ Public types involved:
   consumer declaration emit (TS 6): registry values, lookup results, and
   lookup-path instances. Names a consumer's `.d.ts` may reference; see
   docs/typed-lookup.md "Declaration emit on TypeScript 6".
+- `RunEntityConstraint<C, E>` — entity constraint used by the
+  `apply`/`call`/`bind` signatures: path-marked lookup subtypes accept entity
+  path marks in their ancestor paths; root and plain constructors stay
+  structural. Standard `instanceof` checks descriptor brand + `TypeName`;
+  `utils.instanceof` checks the brand only (`src/api/types/typeIdentity.ts`).
 
 Quick builder example:
 

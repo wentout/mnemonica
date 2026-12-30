@@ -281,13 +281,19 @@ export type ReplacedCallSignature<C, NewInstance extends object, CallConstructs 
 } : {
     (this: NewInstance, ...args: A): ConstructResult<C, NewInstance>;
 } : unknown;
-export type WithSubTypes<Instance extends object, Registry extends object, Path extends string> = Instance & SubTypeConstructors<Registry, Path>;
+declare const InstancePathKey: unique symbol;
+export type InstancePathMark<Path extends string> = {
+    readonly [InstancePathKey]?: Path;
+};
+export type WithSubTypes<Instance extends object, Registry extends object, Path extends string> = Instance & SubTypeConstructors<Registry, Path> & InstancePathMark<Path>;
 export type AugmentedConstructor<Registry extends object, Path extends keyof Registry & string, CallConstructs extends boolean = false> = ReplaceConstructorInstance<Registry[Path], LookedUpInstance<Registry, Path>, CallConstructs>;
 export type LookedUpInstance<Registry extends object, Path extends string> = WithSubTypes<ExtractConstructorInstance<Registry[Path & keyof Registry]>, Registry, Path>;
 declare const TypePathKey: unique symbol;
 export type TypePathMark<Path extends string> = {
     readonly [TypePathKey]?: Path;
 };
+type AncestorPathPrefixes<K extends string, Prefix extends string = ''> = K extends `${infer Head}.${infer Tail}` ? (Prefix extends '' ? Head : `${Prefix}.${Head}`) | AncestorPathPrefixes<Tail, Prefix extends '' ? Head : `${Prefix}.${Head}`> : never;
+export type RunEntityConstraint<C, E extends object> = C extends TypePathMark<infer P> ? P extends string ? P extends `${string}.${string}` ? E extends InstancePathMark<AncestorPathPrefixes<P>> ? object : never : object : object : object;
 export type LookedUpConstructor<Registry extends object, Path extends keyof Registry & string, CallConstructs extends boolean = false> = TypePathMark<Path> & RegistryHolderBase<Registry, ExtractConstructorInstance<Registry[Path]>, Path> & AugmentedConstructor<Registry, Path, CallConstructs> & {
     lookup: NestedTypeLookup<Registry, Path>;
 };
@@ -387,11 +393,14 @@ export interface ForkInvoker<T extends object> extends CallableFunction {
 export type Proto<P extends object, T extends object> = [
     Exclude<keyof P, keyof T>
 ] extends [never] ? T : T & Pick<P, Exclude<keyof P, keyof T>>;
-export type ProtoFlat<P extends object, T extends object, L extends Exclude<keyof P, keyof T> = Exclude<keyof P, keyof T>> = {
+type WithoutInstancePathMark<T> = {
+    [key in keyof T as key extends typeof InstancePathKey ? never : key]: T[key];
+};
+export type ProtoFlat<P extends object, T extends object, L extends Exclude<keyof P, keyof T> = Exclude<keyof P, keyof T>> = WithoutInstancePathMark<{
     [key in keyof T]: T[key];
 } & {
     [key in L]: P[key];
-};
+}>;
 export type MnemonicaInstanceMethodKeys = 'extract' | 'pick' | 'parent' | 'clone' | 'fork' | 'exception' | 'sibling';
 export type Extracted<T extends object> = {
     [K in keyof T as K extends string ? (K extends MnemonicaInstanceMethodKeys ? never : K) : never]: T[K];
@@ -438,16 +447,16 @@ export type Merge<E extends object, T extends object> = {
 };
 export type NotAny<C> = 0 extends (1 & C) ? never : unknown;
 export interface ApplyFunction extends CallableFunction {
-    <E extends object, C extends Constructor<PromiseLike<object>>>(entity: E, Constructor: C & NotAny<C>, ...[args]: [] extends ConstructorParameters<C> ? [args?: ConstructorParameters<C>] : [args: ConstructorParameters<C>]): Promise<InstanceResult<Merge<E, Awaited<InstanceType<C>>>>>;
-    <E extends object, T extends object, Args extends unknown[]>(entity: E, Constructor: CtorParameter<T, Args>, ...[args]: [] extends Args ? [args?: NoInfer<Args>] : [args: NoInfer<Args>]): InstanceResult<Merge<E, T>>;
+    <E extends object, C extends Constructor<PromiseLike<object>>>(entity: E & RunEntityConstraint<C, NoInfer<E>>, Constructor: C & NotAny<C>, ...[args]: [] extends ConstructorParameters<C> ? [args?: ConstructorParameters<C>] : [args: ConstructorParameters<C>]): Promise<InstanceResult<Merge<E, Awaited<InstanceType<C>>>>>;
+    <E extends object, C extends Constructor<object>>(entity: E & RunEntityConstraint<C, NoInfer<E>>, Constructor: C & NotAny<C>, ...[args]: [] extends ConstructorParameters<C> ? [args?: ConstructorParameters<C>] : [args: ConstructorParameters<C>]): InstanceResult<Merge<E, InstanceType<C>>>;
 }
 export interface CallFunction extends CallableFunction {
-    <E extends object, C extends Constructor<PromiseLike<object>>>(entity: E, Constructor: C & NotAny<C>, ...args: ConstructorParameters<C>): Promise<InstanceResult<Merge<E, Awaited<InstanceType<C>>>>>;
-    <E extends object, T extends object, Args extends unknown[]>(entity: E, Constructor: CtorParameter<T, Args>, ...args: NoInfer<Args>): InstanceResult<Merge<E, T>>;
+    <E extends object, C extends Constructor<PromiseLike<object>>>(entity: E & RunEntityConstraint<C, NoInfer<E>>, Constructor: C & NotAny<C>, ...args: ConstructorParameters<C>): Promise<InstanceResult<Merge<E, Awaited<InstanceType<C>>>>>;
+    <E extends object, C extends Constructor<object>>(entity: E & RunEntityConstraint<C, NoInfer<E>>, Constructor: C & NotAny<C>, ...args: ConstructorParameters<C>): InstanceResult<Merge<E, InstanceType<C>>>;
 }
 export interface BindFunction extends CallableFunction {
-    <E extends object, C extends Constructor<PromiseLike<object>>>(entity: E, Constructor: C & NotAny<C>): (...args: ConstructorParameters<C>) => Promise<InstanceResult<Merge<E, Awaited<InstanceType<C>>>>>;
-    <E extends object, T extends object, Args extends unknown[]>(entity: E, Constructor: CtorParameter<T, Args>): (...args: Args) => InstanceResult<Merge<E, T>>;
+    <E extends object, C extends Constructor<PromiseLike<object>>>(entity: E & RunEntityConstraint<C, NoInfer<E>>, Constructor: C & NotAny<C>): (...args: ConstructorParameters<C>) => Promise<InstanceResult<Merge<E, Awaited<InstanceType<C>>>>>;
+    <E extends object, C extends Constructor<object>>(entity: E & RunEntityConstraint<C, NoInfer<E>>, Constructor: C & NotAny<C>): (...args: ConstructorParameters<C>) => InstanceResult<Merge<E, InstanceType<C>>>;
 }
 export interface UtilsCollection {
     extract<T extends object>(instance: T): Extracted<T>;
@@ -458,6 +467,7 @@ export interface UtilsCollection {
     clone<T extends object>(instance: T): T;
     fork<T extends object>(instance: T): ForkInvoker<T>;
     sibling(instance: object): SiblingAccessor;
+    instanceof(instance: unknown, Constructor: unknown): boolean;
     collectConstructors(instance: object, asSequence: true): string[];
     collectConstructors(instance: object, asSequence?: false): Record<string, boolean>;
     collectConstructors(instance: object, asSequence?: boolean): string[] | Record<string, boolean>;

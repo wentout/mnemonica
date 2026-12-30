@@ -18,6 +18,7 @@ import { parse } from './parse';
 import { deepParse } from './deepParse';
 import { lineage } from './lineage';
 import { merge } from './merge';
+import { instanceOf } from './instanceof';
 
 const utilsUnWrapped = {
 
@@ -36,6 +37,7 @@ const utilsUnWrapped = {
 	deepParse,
 	lineage,
 	merge,
+	instanceof : instanceOf,
 
 	collectConstructors,
 

@@ -1118,6 +1118,7 @@ describe('Main Test', () => {
 		require('./utils')();
 		require('./hott-laws')();
 		require('./reserved-names')();
+		require('./type-identity')();
 
 		if (asyncConstructionTest) {
 			describe('Async Constructors Test', () => {

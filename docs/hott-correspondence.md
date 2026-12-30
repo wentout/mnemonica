@@ -108,7 +108,7 @@ HoTT's univalence axiom identifies equivalence with identity. Mnemonica's
 nominal typing is the contrapositive intuition: identical *structure* does
 not give identity — two types with byte-identical constructor bodies are
 different types, and re-declaring a name is refused (`ALREADY_DECLARED`).
-The constructor name, frozen at `define()` time, is the identity.
+The exact type descriptor, witnessed by a per-type brand on its construction memory layers, is the identity — not the `TypeName` string, which is only a name.
 
 This is why we call univalence an *analogy*: mnemonica does not identify
 equivalent structures — it refuses to, and that refusal is the design

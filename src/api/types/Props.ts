@@ -1,6 +1,7 @@
 'use strict';
 
 import { constants } from '../../constants';
+import { installTypeBrand } from './typeIdentity';
 import type {
 	CollectionDef, InstanceCreatorContext, Props as PropsType, TypeDef
 } from '../../types';
@@ -159,7 +160,7 @@ export const _addProps = function (this: InstanceCreatorContext): void {
 		}
 	);
 
-	// __props__.set(self, value);
+	installTypeBrand(proto!, type);
 	__props__.set(
 		proto!,
 		value

@@ -20,9 +20,12 @@ const {
 import TypesUtils from '../utils';
 const {
 	getCachedTypeChecker,
+	getNameTypeChecker,
 	findSubTypeFromParent,
 	reflectPrimitiveWrappers
 } = TypesUtils;
+
+import { registerTypeConstructor } from './typeIdentity';
 
 import { InstanceCreator } from './InstanceCreator';
 
@@ -134,7 +137,8 @@ const makeSubTypeProxy = function (subtype: SubtypeEntry, inheritedInstance: unk
 		return instance;
 	};
 
-	const typeChecker = getCachedTypeChecker(subtype.TypeName);
+	const typeChecker = getCachedTypeChecker(subtype as TypeDef);
+	registerTypeConstructor(SubTypeProxy, subtype as TypeDef);
 	Object.defineProperty(SubTypeProxy, Symbol.hasInstance, {
 		value : typeChecker
 	});
@@ -277,7 +281,7 @@ export const Mnemosyne = function (this: object, mnemonica: object) {
 		Symbol.hasInstance,
 		{
 			get () {
-				const result = getCachedTypeChecker(this.constructor.name);
+				const result = getNameTypeChecker(this.constructor.name);
 				return result;
 			}
 		}
