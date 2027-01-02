@@ -3,7 +3,7 @@
 /*
  * Shipped-set link audit.
  *
- * markdown-link-check validates links against the local disk, where the
+ * The Markdown link checker validates links against local disk, where the
  * author's whole monorepo exists (articles/, hott/, test_async/, ...).
  * This script validates them against the PUBLISHED package instead:
  * for every shipped .md file, every relative markdown link must resolve
