@@ -62,12 +62,10 @@ module.exports = function () {
 
 		it('instanceof brands do not cross separate module instances', () => {
 			const fs = require('fs');
+			const path = require('path');
 			const Module = require('module');
-			const ts = require('typescript');
-			const sourcePath = require.resolve('../src/api/types/typeIdentity');
-			const code = ts.transpileModule(fs.readFileSync(sourcePath, 'utf8'), {
-				compilerOptions : { module : ts.ModuleKind.CommonJS },
-			}).outputText;
+			const sourcePath = path.resolve(__dirname, '../build/api/types/typeIdentity.js');
+			const code = fs.readFileSync(sourcePath, 'utf8');
 			const otherModule = new Module('other-type-identity');
 			otherModule.paths = module.paths;
 			otherModule._compile(code, sourcePath);
