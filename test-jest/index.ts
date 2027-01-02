@@ -7,6 +7,7 @@ import { withInstanceMethods } from './instance-methods-helper';
 import './utils';
 import './collection-decorate';
 import './unregister-hook';
+import './type-identity';
 import type {
 	HookInvocationEntry,
 	HookInvocationsArray,

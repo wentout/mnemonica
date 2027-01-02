@@ -330,7 +330,7 @@ These terms are used throughout the codebase and documentation with precise mean
 | **Trie path** | A sequence of edges from the root to a specific node. `UserType → AdminType → SuperAdminType` is a path. |
 | **Construction context** | The construction record stored per instance (9 internal props + `__self__` installed after construction): `__type__`, `__parent__`, `__args__`, `__timestamp__`, `__creator__`, `__collection__`, `__subtypes__`, `__proto_proto__`, `__stack__`, `__self__`. Readable via `getProps(instance)`. |
 | **Instance-level inheritance** | The mechanism where `new alice.Employee()` creates a prototype chain whose immediate parent is the **specific instance** `alice`, not a shared `Employee.prototype`. |
-| **Nominal type** | A type whose identity is determined by its constructor function reference, not by its property shape. Two types with identical fields but different constructors are different types. |
+| **Nominal type** | A type whose identity combines its exact descriptor and its `TypeName`, not property shape alone. Standard `instanceof` checks **both** the private per-descriptor brand on a chain memory layer **and** the type's name in the chain's constructor names. Same-named cousins and same-path instances from another module instance fail the brand check; intentionally renaming a constructor's `.name` fails the name check. StrictChain parent validation likewise requires both parent descriptor and parent name. For an intentional rename where names should be ignored, use `utils.instanceof` (documented under Utilities below). |
 | **Mnemosyne** | The prototype object inserted between `ModificatorType.prototype` and the parent instance. Stores internal construction context. User-facing instance methods (`extract`, `pick`, `parent`, etc.) are available through standalone `utils.*` or by explicit prototype attachment. |
 | **TypeProxy** | The constructor-like object returned by `define()`. Wraps the raw constructor with `.define()`, `.lazy()`, `.decorate()`, `.lookup()`, `.registerHook()` methods. |
 | **ModificatorType** | The actual constructor function used for `new` calls. Its prototype is linked to Mnemosyne, which is linked to the parent instance. |
@@ -569,7 +569,7 @@ const MyType = define('MyType', function (data) {
 ```
 
 **Parameters:**
-- `typeName` (string): Name of the type. Must be non-empty, start with an uppercase letter, and must not be one of the reserved names `Mnemonica` or `Mnemosyne`. May be a nested path (`'Parent.Child'`) to define a subtype under an existing type. Without it, the first argument is a *named* function or class; an anonymous one throws `TYPENAME_MUST_BE_A_STRING`.
+- `typeName` (string): Name of the type. Must be non-empty, start with an uppercase letter, and must not be one of the reserved names `Mnemonica` or `Mnemosyne`. Names starting with `__` are rejected at declaration: they collide with `Object.prototype` builtins (`__proto__`, `__defineGetter__`, …), which would always shadow the subtype on property access, making such a type defineable but unconstructable. Lowercase host-protocol names (`then`, `stack`, `message`, `inspect`, `on`, …) are likewise rejected by the uppercase-first rule — this is deliberate: those names belong to host protocols (promise assimilation, error stacks, mocha/chai inspection, EventEmitter), and the Mnemosyne proxy must not resolve them as subtype constructors. May be a nested path (`'Parent.Child'`) to define a subtype under an existing type. Without it, the first argument is a *named* function or class; an anonymous one throws `TYPENAME_MUST_BE_A_STRING`.
 - `constructHandler` (Function): Constructor function or class
 - `config` (object, boolean or function, optional): [Configuration options](#configuration-options)
 
@@ -665,6 +665,15 @@ Applies a constructor to an entity with an array of arguments. Here, and in
 `@decorate()` gives, and the entity is a mnemonica instance: a plain object,
 class or function in their place throws `WRONG_MODIFICATION_PATTERN`. A plain
 function as the constructor is also a compile error.
+
+The passed constructor itself always runs — core never re-resolves its
+`TypeName` against the entity to choose a different same-named constructor. If
+the entity has a same-named cousin and that cousin's name is reachable there,
+the call reaches construction and then fails the strict parent check with
+`WRONG_MODIFICATION_PATTERN` (not with the cousin's constructor result). For
+path-marked lookup constructors, TypeScript also requires the entity's path
+mark to be one of the constructor's ancestor paths; root and plain constructors
+keep their structural parent forms.
 
 ```js
 const { apply } = require('mnemonica');
@@ -925,9 +934,16 @@ To restore the old instance-method style for a specific root constructor, attach
 
 #### `utils.extract(instance)`
 
-Extracts all enumerable user properties into a single flat object. TypeScript
-returns `Extracted<T>` — legacy instance-method names are filtered out and
-optionality is preserved from the source type.
+Extracts all enumerable user properties into a single flat object, walking the
+prototype lineage. TypeScript returns `Extracted<T>` — legacy instance-method
+names are filtered out and optionality is preserved from the source type.
+
+Standard JavaScript sees less: `Object.keys`, `Object.assign`, spread, and
+`JSON.stringify` read only own enumerable properties, so on a subtype they
+contain only the leaf's fields (`for...in` sees inherited fields too). Ancestor
+instances are live references, not snapshots — later mutations of an ancestor
+remain visible through descendants, while `utils.extract` returns a flattened
+field snapshot at the moment you call it.
 
 ```ts
 const extracted = utils.extract(instance);
@@ -1034,6 +1050,24 @@ const siblingType = siblingAccessor('OtherType');
 const sibling = siblingAccessor.OtherType;
 ```
 
+#### `utils.instanceof(value, Constructor)`
+
+Brand-only type membership check for intentional constructor renames. Standard
+`instanceof` checks **brand + name**; `utils.instanceof` checks only the exact
+type's private brand in the instance's prototype lineage and never reads any
+constructor's `.name`.
+
+```ts
+Object.defineProperty(child.constructor, 'name', { value: 'RenamedForThisRun' });
+child instanceof ChildType;           // false — name half failed
+utils.instanceof(child, ChildType);   // true — exact brand is still in lineage
+utils.instanceof(child, ParentType);  // true — parent brands still in lineage
+```
+
+Returns `false` for non-function or unregistered constructors and for values
+that do not carry the type's brand. Like standard `instanceof`, an ancestor
+brand matches (`utils.instanceof(child, ParentType)` is `true`).
+
 ---
 
 ### Instance Properties (via `getProps`)
@@ -1078,6 +1112,7 @@ explicit `<T>` cast is required for ordinary use.
 | `utils.fork(instance)` | `ForkInvoker<T>` — `(this: object \| void, ...forkArgs: unknown[]) => T` |
 | `utils.parent(instance, path?)` | `object \| null` (no path); `object \| undefined` (path form) |
 | `utils.sibling(instance)` | `SiblingAccessor` |
+| `utils.instanceof(value, Constructor)` | `boolean` — brand-only, ignores names |
 | `utils.merge(A, B, ...args)` | `InstanceResult<Merge<B, A>>` |
 | `utils.parse(instance)` | `Parsed<T>` |
 | `utils.lineage(instances, options?)` | `LineageGraph` |

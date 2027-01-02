@@ -699,11 +699,19 @@ export type ReplacedCallSignature<
 // shape plus child-constructor properties for every registered subtype.
 // Kept as a named alias so hover tooltips show the base shape first instead of
 // expanding the whole registry.
+// Type-only key and optional path mark for instance types produced by a typed
+// lookup. Keeps same-shaped instances from different paths distinct without
+// adding anything to runtime instances or plain objects.
+declare const InstancePathKey: unique symbol;
+export type InstancePathMark<Path extends string> = {
+	readonly [InstancePathKey]?: Path;
+};
+
 export type WithSubTypes<
 	Instance extends object,
 	Registry extends object,
 	Path extends string
-> = Instance & SubTypeConstructors<Registry, Path>;
+> = Instance & SubTypeConstructors<Registry, Path> & InstancePathMark<Path>;
 
 // Constructor returned by a typed lookup, with its instance type augmented by
 // the subtypes registered under that path. Kept as a named alias so the
@@ -744,6 +752,29 @@ declare const TypePathKey: unique symbol;
 export type TypePathMark<Path extends string> = {
 	readonly [TypePathKey]?: Path;
 };
+
+// Every proper dotted prefix, accumulated from left to right. The older
+// AllParentPrefixes matches the first segment only; do not reuse it here.
+type AncestorPathPrefixes<K extends string, Prefix extends string = ''> =
+	K extends `${infer Head}.${infer Tail}`
+		? (Prefix extends '' ? Head : `${Prefix}.${Head}`) |
+			AncestorPathPrefixes<Tail, Prefix extends '' ? Head : `${Prefix}.${Head}`>
+		: never;
+
+// Entity constraint for apply/call/bind on a path-marked constructor. Plain
+// constructors and root types retain structural entities; subtype constructors
+// require an instance from one of their ancestor paths (the precise direct-
+// parent check remains runtime strictChain configuration). TypePathMark
+// identifies lookup constructors without coupling two registry views of the
+// same path into non-assignable constructor types.
+export type RunEntityConstraint<C, E extends object> =
+	C extends TypePathMark<infer P>
+		? P extends string
+			? P extends `${string}.${string}`
+				? E extends InstancePathMark<AncestorPathPrefixes<P>> ? object : never
+				: object
+			: object
+		: object;
 
 // Lookup result type (public vocabulary): the full-registry definition
 // surface plus the augmented constructor and a lookup method scoped to the
@@ -1362,15 +1393,19 @@ export type Proto<P extends object, T extends object> =
 // 	F extends Proto<P, T> = Proto<P, T>
 // > = { [key in keyof F]: F[key]} ;
 
+type WithoutInstancePathMark<T> = {
+	[key in keyof T as key extends typeof InstancePathKey ? never : key]: T[key];
+};
+
 export type ProtoFlat<
 	P extends object,
 	T extends object,
 	L extends Exclude<keyof P, keyof T> = Exclude<keyof P, keyof T>,
-> = {
+> = WithoutInstancePathMark<{
 	[key in keyof T]: T[key];
 } & {
 	[key in L]: P[key];
-};
+}>;
 
 // Mnemonica instance method keys. These are filtered out of extracted/merged
 // field-only views because they belong to the prototype, not to the user's
@@ -1472,41 +1507,43 @@ export type NotAny<C> = 0 extends (1 & C) ? never : unknown;
 // `{ fields }` hover style as `new Type()`.
 export interface ApplyFunction extends CallableFunction {
 	<E extends object, C extends Constructor<PromiseLike<object>>>(
-		entity: E,
+		entity: E & RunEntityConstraint<C, NoInfer<E>>,
 		Constructor: C & NotAny<C>,
 		... [ args ]: [] extends ConstructorParameters<C>
 			? [args?: ConstructorParameters<C>]
 			: [args: ConstructorParameters<C>]
 	): Promise<InstanceResult<Merge<E, Awaited<InstanceType<C>>>>>;
-	<E extends object, T extends object, Args extends unknown[]>(
-		entity: E,
-		Constructor: CtorParameter<T, Args>,
-		... [ args ]: [] extends Args ? [args?: NoInfer<Args>] : [args: NoInfer<Args>]
-	): InstanceResult<Merge<E, T>>;
+	<E extends object, C extends Constructor<object>>(
+		entity: E & RunEntityConstraint<C, NoInfer<E>>,
+		Constructor: C & NotAny<C>,
+		... [ args ]: [] extends ConstructorParameters<C>
+			? [args?: ConstructorParameters<C>]
+			: [args: ConstructorParameters<C>]
+	): InstanceResult<Merge<E, InstanceType<C>>>;
 }
 
 export interface CallFunction extends CallableFunction {
 	<E extends object, C extends Constructor<PromiseLike<object>>>(
-		entity: E,
+		entity: E & RunEntityConstraint<C, NoInfer<E>>,
 		Constructor: C & NotAny<C>,
 		...args: ConstructorParameters<C>
 	): Promise<InstanceResult<Merge<E, Awaited<InstanceType<C>>>>>;
-	<E extends object, T extends object, Args extends unknown[]>(
-		entity: E,
-		Constructor: CtorParameter<T, Args>,
-		...args: NoInfer<Args>
-	): InstanceResult<Merge<E, T>>;
+	<E extends object, C extends Constructor<object>>(
+		entity: E & RunEntityConstraint<C, NoInfer<E>>,
+		Constructor: C & NotAny<C>,
+		...args: ConstructorParameters<C>
+	): InstanceResult<Merge<E, InstanceType<C>>>;
 }
 
 export interface BindFunction extends CallableFunction {
 	<E extends object, C extends Constructor<PromiseLike<object>>>(
-		entity: E,
+		entity: E & RunEntityConstraint<C, NoInfer<E>>,
 		Constructor: C & NotAny<C>
 	): (...args: ConstructorParameters<C>) => Promise<InstanceResult<Merge<E, Awaited<InstanceType<C>>>>>;
-	<E extends object, T extends object, Args extends unknown[]>(
-		entity: E,
-		Constructor: CtorParameter<T, Args>
-	): (...args: Args) => InstanceResult<Merge<E, T>>;
+	<E extends object, C extends Constructor<object>>(
+		entity: E & RunEntityConstraint<C, NoInfer<E>>,
+		Constructor: C & NotAny<C>
+	): (...args: ConstructorParameters<C>) => InstanceResult<Merge<E, InstanceType<C>>>;
 }
 
 // Utils object type
@@ -1517,6 +1554,8 @@ export interface UtilsCollection {
 	clone<T extends object>(instance: T): T;
 	fork<T extends object>(instance: T): ForkInvoker<T>;
 	sibling(instance: object): SiblingAccessor;
+	// Brand-only membership: ignores constructor names, for intentional renames
+	instanceof(instance: unknown, Constructor: unknown): boolean;
 	// the second argument picks the result: the ordered names for true, a
 	// { name : true } lookup object by default
 	collectConstructors(instance: object, asSequence: true): string[];

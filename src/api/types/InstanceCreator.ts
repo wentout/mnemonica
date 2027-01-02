@@ -45,6 +45,10 @@ import {
 } from './Props';
 
 import { makeInstanceModificator } from './InstanceModificator';
+import {
+	installTypeBrand,
+	getCanonicalType
+} from './typeIdentity';
 import { parent } from '../../utils/parent';
 
 import {
@@ -230,7 +234,13 @@ const postProcessing = function ( this: InstanceCreatorContext, continuationOf?:
 		} else {
 			const parentName = prev.constructor.name;
 			const parentTypeName = self.type.parentType!.TypeName;
-			if (parentName !== parentTypeName) {
+			const prevProps = _getProps(prev) as Props;
+			// Both signals are required: descriptor identity separates same-named
+			// cousins, and the runtime name check still catches renamed parents.
+			if (
+				prevProps.__type__ !== self.type.parentType ||
+				parentName !== parentTypeName
+			) {
 				const msg = `should inherit from ${parentTypeName} but made on ${parentName}`;
 				self.throwModificationError( new WRONG_MODIFICATION_PATTERN(
 					msg,
@@ -504,6 +514,7 @@ const runAsyncHandling = function ( self: InstanceCreatorContext, type: TypeDef 
 			);
 		}
 		const waiter = self.makeAwaiter( type );
+		installTypeBrand(waiter, type);
 		odp(
 			waiter,
 			SymbolConstructorName,
@@ -527,6 +538,7 @@ const instanceCreatorImpl = function (
 ) {
 
 	const self = this;
+	type = getCanonicalType(type);
 
 	// Phase 1: Setup — bind type, config, args, stack to context
 	runSetup(

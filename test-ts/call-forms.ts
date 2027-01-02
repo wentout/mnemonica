@@ -175,6 +175,47 @@ async function chainFormsBuilder (): Promise<void> {
 	void a2;
 }
 
+// ---------------------------------------------------------------------
+// exact path identity — same-named cousins are distinct, and apply/call/bind
+// reject an entity outside the constructor's ancestor paths
+// ---------------------------------------------------------------------
+
+type AotP1Instance = { root: string };
+type AotP2Instance = { root: string };
+type AotX1Instance = AotP1Instance & { tag: string; onlyInX1: string };
+type AotX2Instance = AotP2Instance & { tag: string; onlyInX2: string };
+type AotRegistry = {
+	P1: import('..').RegistryEntry<AotP1Instance, 'P1'>;
+	P2: import('..').RegistryEntry<AotP2Instance, 'P2'>;
+	'P1.Shared': import('..').RegistryEntry<AotX1Instance, 'P1.Shared', AotP1Instance>;
+	'P2.Shared': import('..').RegistryEntry<AotX2Instance, 'P2.Shared', AotP2Instance>;
+};
+
+declare const aotX1: import('..').LookedUpConstructor<AotRegistry, 'P1.Shared'>;
+declare const aotX2: import('..').LookedUpConstructor<AotRegistry, 'P2.Shared'>;
+declare const aotP1: import('..').LookedUpInstance<AotRegistry, 'P1'>;
+declare const aotP2: import('..').LookedUpInstance<AotRegistry, 'P2'>;
+
+// @ts-expect-error — P2 is not an ancestor of P1.Shared
+apply(aotP2, aotX1);
+// @ts-expect-error — same for call
+call(aotP2, aotX1);
+// @ts-expect-error — same for bind
+bind(aotP2, aotX1)();
+
+const aotValidApply = apply(aotP1, aotX1);
+const aotValidCall = call(aotP1, aotX1);
+const aotValidBind = bind(aotP1, aotX1)();
+const aotField1: string = aotValidApply.onlyInX1;
+const aotField2: string = aotValidCall.onlyInX1;
+const aotField3: string = aotValidBind.onlyInX1;
+
+// @ts-expect-error — same-named leaf instances from different paths are not interchangeable
+const aotNotAssignable: typeof aotP1 = aotP2;
+void aotField1;
+void aotField2;
+void aotField3;
+
 export {
 	viaCallId,
 	viaApplyEmail,

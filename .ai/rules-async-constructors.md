@@ -230,38 +230,46 @@ try {
 
 ---
 
-## Symbol.hasInstance — Nominal Typing by Name
+## `instanceof` and `utils.instanceof` — Nominal Identity Layers
 
-Mnemonica replaces standard JS `instanceof` with **nominal typing** checked by `getTypeChecker` (`src/api/utils/index.ts`):
+Three distinct checks share one prototype-chain structure:
 
-```ts
-// abridged — the defensive guards (non-object, no constructor, null prototype) omitted
-const getTypeChecker = (TypeName: string) => {
-	return (instance: object) => {
-		if (Reflect.getPrototypeOf(instance).constructor.name === 'Promise') {
-			return instance[SymbolConstructorName] === TypeName;
-		}
-		const constructors = collectConstructors(instance);
-		return constructors[TypeName] || false;
-	};
-};
-```
+1. **Standard `instanceof` = brand + name (nominal identity).** A user type's
+   `Symbol.hasInstance` requires BOTH the type's private brand on a memory layer
+   in the chain AND the type's `TypeName` in the chain's constructor names (or
+   `SymbolConstructorName` on a pending Promise). It is cached per canonical
+   `TypeDef` in a `WeakMap`. Intentionally renaming a constructor's `.name`
+   therefore makes standard `instanceof` return `false` for that type, while
+   same-named cousins under different parents fail the brand half and return
+   `false` too.
+2. **StrictChain = parent descriptor + parent name.** Direct-parent validation
+   in `postProcessing` requires both `prevProps.__type__` and
+   `prev.constructor.name`. Neither signal alone is enough.
+3. **`utils.instanceof(instance, Constructor)` = brand only (rename fallback).**
+   Added for intentional renames: it checks only the constructor's exact brand
+   in the instance's lineage and never reads `.name`. It returns `false` for
+   non-function or unregistered constructors and for values lacking the brand.
 
-`collectConstructors` (`src/utils/collectConstructors.ts`) walks the prototype chain upward, collecting `constructor.name` values into a lookup object like `{ AsyncInitChild: true, AsyncInitParent: true, Mnemonica: true, Mnemosyne: true }`. It stops at `Mnemonica`.
+A pending async `waiter` carries its construction brand and
+`SymbolConstructorName`. `Mnemosyne.prototype` (the internal root constructor,
+not a user TypeDef) keeps a name-only checker; collection `Symbol.hasInstance`
+continues to mean collection membership.
 
 Four places define `Symbol.hasInstance`:
 
-1. **`TypeDescriptor.prototype`** (`src/api/types/index.ts`) — for `instanceof TypeName` where `TypeName` is what `define()` returned
-2. **`Mnemonica.prototype`**, made per root inside `Mnemosyne` (`src/api/types/Mnemosyne.ts`) — for `instanceof` checks on the instance itself
-3. **`makeSubTypeProxy`** (`src/api/types/Mnemosyne.ts`) — for subtype access like `parent.SubType()`
-4. **the types collection** (`src/descriptors/types/index.ts`) — for `instance instanceof collection`
+1. **`TypeDescriptor.prototype`** (`src/api/types/index.ts`) — brand + name checker
+2. **`Mnemonica.prototype`**, made per root inside `Mnemosyne` (`src/api/types/Mnemosyne.ts`) — internal root constructor only (`getNameTypeChecker`)
+3. **`makeSubTypeProxy`** (`src/api/types/Mnemosyne.ts`) — brand + name checker for the subtype descriptor
+4. **the types collection** (`src/descriptors/types/index.ts`) — collection membership
+
+`utils.collectConstructors` keeps its separate, name-based public contract.
 
 ### Impact on Pre-existing Class Hierarchies
 
 When passing a pre-existing class hierarchy (`class Extended extends Base`) to `define()`:
 
 - **Top-level** `define('PreExt', Extended)`: `PreExt.prototype === Extended.prototype`. Both `instanceof PreExt` and `instanceof Extended` work.
-- **Sub-type** `Root.define('Sub', Extended)`: mnemonica's subtype wiring inserts the parent type (`Root`) into the instance chain **before** `Extended.prototype`. Standard JS `instanceof Extended` returns **false**, but mnemonica's `instanceof Sub` and `instanceof Root` still work because `collectConstructors` finds their names.
+- **Sub-type** `Root.define('Sub', Extended)`: mnemonica's subtype wiring inserts the parent type (`Root`) into the instance chain **before** `Extended.prototype`. Standard JS `instanceof Extended` returns **false**, while `instanceof Sub` and `instanceof Root` work through brand + name.
 
 ---
 

@@ -38,13 +38,19 @@ export const fork = <T extends object>(instance: T): ForkInvoker<T> => {
 
 
 		if (this === __self__ || this === undefined) {
-
-			// Constructor is the parent instance (subtype proxy) or the collection,
-			// both indexed dynamically, so Constructor[TypeName] is unknown statically.
-			// At runtime it is always the registered type, since TypeName comes from
-			// this instance's own type; a guard would be an unreachable branch.
-			// @ts-expect-error -- the registered subtype is only dynamically indexed
-			forked = new (Constructor[ TypeName ])(...args);
+			if (isSubType) {
+				gatherLazyDefinition(type, existentInstance);
+				forked = new InstanceCreator(
+					type,
+					existentInstance,
+					args
+				);
+			} else {
+				// Root names are unique in their collection; subtypes above use
+				// their exact descriptor so cousins can never be substituted.
+				// @ts-expect-error -- collection lookup is dynamically indexed
+				forked = new (Constructor[ TypeName ])(...args);
+			}
 		} else {
 			// fork.call ? let's do it !
 			const wrappedInstance = reflectPrimitiveWrappers(this);

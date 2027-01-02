@@ -107,17 +107,18 @@ export interface SiblingAccessor {
 | `utils.fork(instance)` | `ForkInvoker<T>` — `(this: object \| void, ...forkArgs: unknown[]) => T` | Returns a fork constructor. |
 | `utils.parent(instance, path?)` | `object \| null` (no path); `object \| undefined` (path: searched, not found) | Structural only; nominal path typing needs `TypeRegistry`. |
 | `utils.sibling(instance)` | `SiblingAccessor` | Look up sibling constructors by string name or property access. |
+| `utils.instanceof(value, Constructor)` | `boolean` | Exact brand-only membership in the instance's lineage; ignores constructor names (for intentional renames). Returns `false` for non-mnemonica constructors or values without the brand. |
 | `utils.merge(A, B, ...args)` | `InstanceResult<Merge<B, A>>` | `A` wins; `B` fills non-overlapping keys. |
 | `utils.parse(instance)` | `Parsed<T>` | One-level prototype-chain snapshot. |
 | `utils.deepParse(instance)` | `Parsed<T>[]` | Ordered parse() levels from the instance (index 0) to its root. |
 | `utils.lineage(instances, options?)` | `LineageGraph` | The lethe lineage export — the cross-language graph format. |
 | `utils.toJSON(instance)` | `string` | Generic so the instance type is captured at the call site. |
-| `utils.collectConstructors(instance, asSequence?)` | `string[]` when `asSequence: true`, otherwise a `{ [name]: true }` lookup object | Prototype-chain constructor names, up to `Mnemonica`. |
+| `utils.collectConstructors(instance, asSequence?)` | `string[]` when `asSequence: true`, otherwise a `{ [name]: true }` lookup object | Prototype-chain constructor names, up to `Mnemonica` (unchanged by brand identity). |
 | `new utils.exception(instance, error, ...args)` | `Error` | **Must be called with `new`.** Error instance of the instance's type; data via `getProps()`. |
 
 The complete `utils` collection is: `extract`, `pick`, `parent`, `sibling`,
 `exception`, `fork`, `clone`, `toJSON`, `parse`, `deepParse`, `lineage`,
-`merge`, `collectConstructors`.
+`merge`, `instanceof`, `collectConstructors`.
 
 ---
 

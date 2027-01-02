@@ -19,8 +19,14 @@ import {
 import type {
 	InstanceConstructor,
 	MnemonicaConstructor,
-	TypeClass
+	TypeClass,
+	TypeDef
 } from '../../types';
+
+import {
+	getTypeBrand,
+	getCanonicalType
+} from '../types/typeIdentity';
 
 import compileNewModificatorFunctionBody, { isClass } from '../types/compileNewModificatorFunctionBody';
 
@@ -39,48 +45,70 @@ const checkProto = (proto: unknown) => {
 	}
 };
 
-const getTypeChecker = (TypeName: string) => {
-	const seeker: unknown = (instance: object & { [SymbolConstructorName]?: string }) => {
-
+// Exact type identity: the brand is a private symbol per TypeDef and lives on
+// every memory layer (and pending async promise) constructed for that type.
+const getTypeChecker = (type: TypeDef) => {
+	const brand = getTypeBrand(type);
+	const { TypeName } = type;
+	const seeker = (instance: object & { [SymbolConstructorName]?: string }): boolean => {
 		if (typeof instance !== 'object' || instance === null) {
 			return false;
 		}
-
-
+		if (!(brand in instance)) {
+			return false;
+		}
 		if (!instance.constructor) {
 			return false;
 		}
-
 		const prototype = Reflect.getPrototypeOf(instance);
 		if (prototype === null) {
 			return false;
 		}
-
 		if (prototype.constructor && prototype.constructor.name === 'Promise') {
-			// if ( instance instanceof Promise ) {
-
-			const checkResult = instance[ SymbolConstructorName ] === TypeName;
-			return checkResult;
+			const promiseResult = instance[ SymbolConstructorName ] === TypeName;
+			return promiseResult;
 		}
-
 		const constructors = collectConstructors(instance) as Record<string, new () => unknown>;
-
-		const constructorResult = constructors[ TypeName ] || false;
-		return constructorResult;
-
+		const nameResult = Boolean(constructors[ TypeName ]);
+		return nameResult;
 	};
 	return seeker;
 };
 
-const typeCheckerCache = new Map<string, unknown>();
+// The internal Mnemosyne root constructor is not a user TypeDef; keep its
+// dedicated name-based Symbol.hasInstance separate from user types.
+const getNameTypeChecker = (TypeName: string) => {
+	const seeker = (instance: object & { [SymbolConstructorName]?: string }): boolean => {
+		if (typeof instance !== 'object' || instance === null) {
+			return false;
+		}
+		if (!instance.constructor) {
+			return false;
+		}
+		const prototype = Reflect.getPrototypeOf(instance);
+		if (prototype === null) {
+			return false;
+		}
+		if (prototype.constructor && prototype.constructor.name === 'Promise') {
+			const promiseResult = instance[ SymbolConstructorName ] === TypeName;
+			return promiseResult;
+		}
+		const constructors = collectConstructors(instance) as Record<string, new () => unknown>;
+		const nameResult = Boolean(constructors[ TypeName ]);
+		return nameResult;
+	};
+	return seeker;
+};
 
-// getTypeChecker builds a fresh closure per call, and instanceof
-// checks run per access — so the closures are cached per TypeName
-const getCachedTypeChecker = (TypeName: string) => {
-	let checker = typeCheckerCache.get(TypeName);
+const typeCheckerCache = new WeakMap<TypeDef, ReturnType<typeof getTypeChecker>>();
+
+// Checkers are cached by exact descriptor, never by the non-unique TypeName.
+const getCachedTypeChecker = (type: TypeDef) => {
+	const canonical = getCanonicalType(type);
+	let checker = typeCheckerCache.get(canonical);
 	if (!checker) {
-		checker = getTypeChecker(TypeName);
-		typeCheckerCache.set(TypeName, checker);
+		checker = getTypeChecker(canonical);
+		typeCheckerCache.set(canonical, checker);
 	}
 	return checker;
 };
@@ -323,6 +351,7 @@ const TypesUtils = {
 	checkProto,
 	getTypeChecker,
 	getCachedTypeChecker,
+	getNameTypeChecker,
 	getTypeSplitPath,
 	getExistentAsyncStack,
 	checkTypeName,

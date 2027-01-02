@@ -17,13 +17,13 @@ import type {
 	Constructor,
 	DecoratedClass,
 	TypeClass,
-	TypeConstructorBase,
 	TypeAbsorber,
 	LazyAbsorber,
 	MnemonicaModule,
 	InstanceResult,
 	NotAny,
 	Merge,
+	RunEntityConstraint,
 	GlobalRegistry,
 	FreeLookupResult,
 	typedHook,
@@ -59,6 +59,7 @@ export type {
 	IDefinitorInstance,
 	InstanceResult,
 	Merge,
+	RunEntityConstraint,
 	Constructor,
 	DecoratedClass,
 	TypeClass,
@@ -127,8 +128,11 @@ import { descriptors } from './descriptors';
 
 const { WRONG_MODIFICATION_PATTERN } = descriptors.ErrorsTypes;
 
+import { InstanceCreator } from './api/types/InstanceCreator';
 import mnemosynes from './api/types/Mnemosyne';
+import { getTypeForConstructor } from './api/types/typeIdentity';
 const { prepareSubtypeForConstruction } = mnemosynes;
+import { gatherLazyDefinition } from './api/types/lazyDefinition';
 
 export const { defaultTypes, } = descriptors;
 
@@ -418,28 +422,23 @@ const $run = function <E extends object, T extends object, Args extends unknown[
 	args: unknown[]
 ): object {
 
-	// debugger;
-	// CtorParameter deliberately accepts constructors without a TypeName
-	// declaration; runtime mnemonica constructors carry it. A constructor
-	// without one (a plain class or function) resolves no subtype and
-	// throws the same error below as an unknown TypeName
-	const TypeName: unknown = Reflect.get(
-		Ctor,
-		'TypeName'
-	);
-	// the returned SubTypeProxy is a plain function at runtime — constructable —
-	// so TypeConstructorBase (the named minimal constructor shape) is its
-	// honest static type here
-	const Cstr = typeof TypeName === 'string' ?
-		prepareSubtypeForConstruction(
-			TypeName,
-			entity
-		) as TypeConstructorBase :
+	// Keep subtype reachability on the entity as the gate (preserving old
+	// rejection timing and hook counts), but never let the name resolution
+	// choose WHICH constructor runs.
+	const type = getTypeForConstructor(Ctor);
+	const TypeName: unknown = type ? type.TypeName : undefined;
+	const reachable = type !== undefined ?
+		prepareSubtypeForConstruction(type.TypeName, entity) :
 		undefined;
-	if (Cstr === undefined) {
+	if (type === undefined || reachable === undefined) {
 		throw new WRONG_MODIFICATION_PATTERN(`[ ${TypeName} ] is not defined as a Type Constructor on used instance`);
 	}
-	const runResult = new Cstr(...args);
+	gatherLazyDefinition(type, entity);
+	const runResult = new InstanceCreator(
+		type,
+		entity,
+		args
+	);
 	return runResult;
 };
 
@@ -447,17 +446,19 @@ const $run = function <E extends object, T extends object, Args extends unknown[
 // the overloads carry the merged entity+ctor shape, or its Promise for an
 // async constructor; the implementation returns what $run constructs
 export function apply <E extends object, C extends Constructor<PromiseLike<object>>>(
-	entity: E,
+	entity: E & RunEntityConstraint<C, NoInfer<E>>,
 	Ctor: C & NotAny<C>,
 	... [ args ]: [] extends ConstructorParameters<C>
 		? [args?: ConstructorParameters<C>]
 		: [args: ConstructorParameters<C>]
 ): Promise<InstanceResult<Merge<E, Awaited<InstanceType<C>>>>>;
-export function apply <E extends object, T extends object, Args extends unknown[]>(
-	entity: E,
-	Ctor: CtorParameter<T, Args>,
-	... [ args ]: [] extends Args ? [args?: NoInfer<Args>] : [args: NoInfer<Args>]
-): InstanceResult<Merge<E, T>>;
+export function apply <E extends object, C extends Constructor<object>>(
+	entity: E & RunEntityConstraint<C, NoInfer<E>>,
+	Ctor: C & NotAny<C>,
+	... [ args ]: [] extends ConstructorParameters<C>
+		? [args?: ConstructorParameters<C>]
+		: [args: ConstructorParameters<C>]
+): InstanceResult<Merge<E, InstanceType<C>>>;
 export function apply <E extends object, T extends object, Args extends unknown[]>(
 	entity: E,
 	Ctor: CtorParameter<T, Args>,
@@ -473,15 +474,15 @@ export function apply <E extends object, T extends object, Args extends unknown[
 
 // TODO: call type .by instance .with arguments
 export function call <E extends object, C extends Constructor<PromiseLike<object>>>(
-	entity: E,
+	entity: E & RunEntityConstraint<C, NoInfer<E>>,
 	Ctor: C & NotAny<C>,
 	...args: ConstructorParameters<C>
 ): Promise<InstanceResult<Merge<E, Awaited<InstanceType<C>>>>>;
-export function call <E extends object, T extends object, Args extends unknown[]>(
-	entity: E,
-	Ctor: CtorParameter<T, Args>,
-	...args: NoInfer<Args>
-): InstanceResult<Merge<E, T>>;
+export function call <E extends object, C extends Constructor<object>>(
+	entity: E & RunEntityConstraint<C, NoInfer<E>>,
+	Ctor: C & NotAny<C>,
+	...args: ConstructorParameters<C>
+): InstanceResult<Merge<E, InstanceType<C>>>;
 export function call <E extends object, T extends object, Args extends unknown[]>(
 	entity: E,
 	Ctor: CtorParameter<T, Args>,
@@ -497,13 +498,13 @@ export function call <E extends object, T extends object, Args extends unknown[]
 
 // TODO: bind type .with instance → (...args)
 export function bind <E extends object, C extends Constructor<PromiseLike<object>>>(
-	entity: E,
+	entity: E & RunEntityConstraint<C, NoInfer<E>>,
 	Ctor: C & NotAny<C>
 ): (...args: ConstructorParameters<C>) => Promise<InstanceResult<Merge<E, Awaited<InstanceType<C>>>>>;
-export function bind <E extends object, T extends object, Args extends unknown[]>(
-	entity: E,
-	Ctor: CtorParameter<T, Args>
-): (...args: Args) => InstanceResult<Merge<E, T>>;
+export function bind <E extends object, C extends Constructor<object>>(
+	entity: E & RunEntityConstraint<C, NoInfer<E>>,
+	Ctor: C & NotAny<C>
+): (...args: ConstructorParameters<C>) => InstanceResult<Merge<E, InstanceType<C>>>;
 export function bind <E extends object, T extends object, Args extends unknown[]>(
 	entity: E,
 	Ctor: CtorParameter<T, Args>

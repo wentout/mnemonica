@@ -70,6 +70,10 @@ const {
 // registerFlowChecker
 import * as hooksApi from '../hooks';
 import { TypeProxy } from './TypeProxy';
+import {
+	registerTypeConstructor,
+	getTypeForConstructor
+} from './typeIdentity';
 
 import compileNewModificatorFunctionBody, {
 	classifyConstructHandler,
@@ -296,7 +300,7 @@ const typeDescriptorCreator = function (
 	Reflect.deleteProperty( config, 'name' );
 
 	const type = Object.assign(
-		this,
+		this as TypeDescriptorInstance & TypeDef,
 		{
 
 			get constructHandler () {
@@ -357,12 +361,14 @@ const typeDescriptorCreator = function (
 	// installs a facade over the gather cell when it receives undefined for
 	// a non-subtype here
 	const ancestor = (isSubType || lazyGetter !== undefined) ? undefined : proto;
+	const typeProxy = new TypeProxy(
+		type,
+		ancestor
+	);
+	registerTypeConstructor(typeProxy, type);
 	types.set(
 		TypeName,
-		new TypeProxy(
-			type,
-			ancestor
-		)
+		typeProxy
 	);
 
 	// types.set( TypeName, new TypeProxy( type ) );
@@ -481,8 +487,9 @@ odp(
 odp(
 	TypeDescriptor.prototype,
 	Symbol.hasInstance, {
-		get (this: TypeDescriptorInstance) {
-			const result = getCachedTypeChecker(this.TypeName);
+		get (this: TypeDescriptorInstance & TypeDef) {
+			const type = getTypeForConstructor(this) || this;
+			const result = getCachedTypeChecker(type);
 			return result;
 		}
 	}

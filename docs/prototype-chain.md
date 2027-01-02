@@ -81,7 +81,7 @@ This is the invisible layer that makes mnemonica work. It:
 - provides `constructor` so `admin.constructor.name === 'AdminType'`;
 - links the instance to its parent instance, so `admin instanceof UserType` works.
 
-Because the props live in a `WeakMap` attached to the memory layer, they do **not** show up in `Object.keys(instance)` or `JSON.stringify(instance)`.
+Because the props live in a `WeakMap` attached to the memory layer, they do **not** show up in `Object.keys(instance)` or `JSON.stringify(instance)`. Those standard JavaScript operations (and object spread) read only own enumerable properties, so they see only the leaf instance's own fields. `for...in` and `utils.extract(instance)` walk the lineage and see ancestor fields. Ancestor objects are live references, not snapshots: mutating a parent later is visible through its children.
 
 The memory layer also keeps the metadata lookup deterministic: the `WeakMap` is keyed by an internal object identity, not by any name or property that user code could replace or pollute. This is not a security boundary — JavaScript offers none within a realm — but accidental interference cannot redirect the lookup.
 

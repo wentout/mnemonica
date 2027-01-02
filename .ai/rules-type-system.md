@@ -211,6 +211,18 @@ target member by member, and without the mark relating two paths walks
 both subtrees structurally, at a cost exponential in their depth and fan.
 `test-ts/checker-cost.ts` pins both the cost and the rule.
 
+`WithSubTypes` also carries an optional type-only `InstancePathMark<Path>` so
+same-shaped lookup instances from different paths are non-assignable.
+`ProtoFlat` strips that mark from derived field views so a child extracted type
+never inherits its parent's path mark. `apply`, `call`, and `bind` use the
+entry-exported `RunEntityConstraint<C, E>` (with `NoInfer<E>` to avoid inference
+circularity) to accept ancestor path marks for lookup subtypes. Do not put a
+full `Registry` mark on `LookedUpConstructor`: two registry views of the same
+path must remain assignable to each other (Tactica `test:ts:compat` pins this).
+The AoT pin for `instanceof` is constructor/instance non-assignability plus
+runtime tests — TypeScript's `instanceof` syntax cannot be made to reject an
+expression merely by narrowing its instance types.
+
 ### No unexported names in what consumers expand
 
 A public alias that is conditional (`typedHookOpts`, `WithHookRegister`,
